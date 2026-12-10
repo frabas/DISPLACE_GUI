@@ -13,6 +13,8 @@
       "name" : "vcpkg-cmake-config",
       "host" : true
     },
-    "sqlite3", "boost"
+    "sqlite3",
+    "boost-filesystem",
+    "boost-optional"
   ]
 }

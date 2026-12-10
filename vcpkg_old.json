@@ -1,0 +1,24 @@
+{
+  "name": "displace",
+  "version": "1.0.0",
+  "dependencies": [
+    { "name": "boost-headers", "version>=": "1.85.0", "default-features": true },
+    { "name": "boost-geometry", "version>=": "1.85.0", "default-features": true },
+    { "name": "boost-interprocess", "version>=": "1.85.0", "default-features": true },
+    { "name": "boost-program-options", "version>=": "1.85.0", "default-features": true },
+    { "name": "cgal", "version>=": "6.0.1" },
+    {
+      "name": "gdal",
+      "version>=": "3.10.0",
+      "default-features": false,
+      "features": [
+        "curl", "expat", "geos", "gif", "hdf5", "iconv", "jpeg", "lerc",
+        "libkml", "libspatialite", "libxml2", "lzma", "netcdf", "openjpeg",
+        "openssl", "pcre2", "png", "qhull", "sqlite3", "webp", "zstd"
+      ]
+    },
+    { "name": "msqlitecpp", "version>=": "1.99.7.1" },
+    { "name": "sparsepp", "version>=": "1.22#4" },
+    { "name": "geographiclib", "version>=": "2.5" }
+  ]
+}

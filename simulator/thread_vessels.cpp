@@ -295,6 +295,41 @@ static void manage_vessel_timebudget(std::shared_ptr<SimModel> model, int index_
             if (!partial_fishing && budget < PING_RATE - eps) { carry_left = true; break; } // not a full hour left: carry it
             if (partial_fishing && budget < min_fishing_fraction - eps) break; // fragment: dropped
         
+            // ---- quarter-change edge case: the ground the vessel is on was in its
+            // previous quarter's list but not in the current one. Fishing here would
+            // index the per-ground vectors out of range (do_catch: idx_node_r == fgrounds.size()).
+            // Move to a ground of the current list, or go home if there is none.
+            {
+                const auto grds = vessel->get_fgrounds();
+                const bool on_listed_ground =
+                    std::find(grds.begin(), grds.end(), vessel->get_loc()->get_idx_node()) != grds.end();
+                if (!on_listed_ground) {
+                    vessel->set_fish_without_deciding(false);
+                    vessel->set_defer_move(true);
+                    int not_possible = vessel->choose_another_ground_and_go_fishing(
+                        *model, model->timestep(), model->scenario().dyn_alloc_sce, use_static_paths, pathshops,
+                        adjacency_map, relevant_nodes, nodes_in_polygons, model->nodes(), model->metiers(),
+                        freq_cpue, freq_distance);
+                    vessel->set_defer_move(false);
+                    if (!not_possible && !vessel->get_roadmap().empty()) {
+                        changed_ground = true;   // fish on arrival, as for any change of ground
+                        continue;
+                    }
+                    glob_mutex.lock();
+                    vessel->choose_a_port_and_then_return(*model, model->timestep(), model->scenario().dyn_alloc_sce,
+                        use_static_paths, pathshops, adjacency_map, relevant_nodes,
+                        model->nodes(), model->metiers(), freq_cpue, freq_distance,
+                        dist_to_ports);
+                    vessel->set_reason_to_go_back(4);
+                    glob_mutex.unlock();
+                    if (vessel->get_roadmap().empty()) break; // no path: stuck, as upstream
+                    continue;
+                }
+            }
+
+           
+
+
             int stop_fishing = 0;
             bool force_another_ground = false;
             int shall_I_change_to_another_ground = 0;

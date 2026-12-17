@@ -128,6 +128,20 @@ void SimModel::setScenario(std::unique_ptr<displace::commons::Scenario> scenario
         p->is_grouped_tacs = 0;
     }
 
+    //if (p->scenario->dyn_pop_sce.option(Options::modelDirectKillingOnBenthos)) {
+        p->is_direct_killing_on_benthos = 1;
+    //}
+    //else {
+    //    p->is_direct_killing_on_benthos = 0;
+    //}
+
+    if (p->scenario->dyn_pop_sce.option(Options::modelResuspensionEffectOnBenthos)) {
+        p->is_resuspension_effect_on_benthos = 1;
+    }
+    else {
+        p->is_resuspension_effect_on_benthos = 0;
+    }
+
     if (p->scenario->dyn_pop_sce.option(Options::modelBenthosInN)) {
         p->is_benthos_in_numbers = 1;
     } else {

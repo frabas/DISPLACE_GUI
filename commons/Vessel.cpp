@@ -3402,28 +3402,36 @@ void Vessel::update_location_swept_area(const SweptAreaInfo & s)
 std::vector<double> Vessel::prepare_benthos_losses(
     bool directKill,
     bool resuspension,
-    const VesselStaticData & v,
-    const MetierStaticData & m,
-    const HabitatStaticData & h) const
+    int nbfuncid,
+    const VesselStaticData& /*v*/,
+    const MetierStaticData& /*m*/,
+    const HabitatStaticData& /*h*/) const
 {
-    const int nFunc = static_cast<int>(h.betas_per_pop.size());
-    std::vector<double> loss(nFunc, 0.0);
+    std::vector<double> loss(nbfuncid, 0.0);   // one value per benthos functional group
 
     // ---- direct killing -------------------------------------------------
     if (directKill) {
         int landscape = get_loc()->get_marine_landscape();
         const auto& lossMap = get_metier()->get_loss_after_1_passage(); // multimap<int,double>
-        loss = find_entries_i_d(lossMap, landscape);
+        std::vector<double> fromFile = find_entries_i_d(lossMap, landscape);
+
+        if (static_cast<int>(fromFile.size()) != nbfuncid) {
+            outc(cout << "metier " << get_metier()->get_name() << " landscape " << landscape
+                << ": " << fromFile.size() << " loss values for " << nbfuncid
+                << " func groups - check metier-benthos input\n");
+        }
+        for (int f = 0; f < nbfuncid && f < static_cast<int>(fromFile.size()); ++f)
+            loss[f] = fromFile[f];
     }
 
     // ---- sediment resuspension -----------------------------------------
     if (resuspension) {
         double silt = get_loc()->get_siltfraction();
-        constexpr double gear_drag_factor = 500.0;   // N·m⁻¹ (hard‑coded in original)
+        constexpr double gear_drag_factor = 500.0;   // N·m⁻¹ (hard-coded in original)
         constexpr double scaling = 1e2;
         double sediment = (2.0602 * silt) + (1.206e-3 * gear_drag_factor)
             + (1.321e-3 * silt * gear_drag_factor);
-        for (double& v : loss) v -= sediment / scaling;   // additive to the direct‑kill loss
+        for (double& x : loss) x -= sediment / scaling;   // additive to the direct-kill loss
     }
     return loss;
 }
@@ -3783,6 +3791,47 @@ bool Vessel::node_contains_pop(int popName) const
         popName) != popNamesOnNode.end();
 }
 
+// Vessel.cpp
+// Deplete the underlying benthos on this node from direct killing and/or
+// sediment resuspension (inspired by Pitcher et al. 2016).
+// Called ONCE per fishing event, not once per population.
+void Vessel::deplete_benthos_on_node(double swept_area,
+    const std::vector<double>& benthosLoss,
+    const std::vector<double>& graph_res,
+    int nbfuncid,
+    bool is_benthos_in_numbers)
+{
+    if (swept_area <= 0.0 || nbfuncid <= 0) return;
+
+    if (static_cast<int>(benthosLoss.size()) < nbfuncid) {
+        cout << "check inconsistent input files for metier-benthos: metier "
+            << this->get_metier()->get_name() << " has " << benthosLoss.size()
+            << " loss values for " << nbfuncid << " func groups\n";
+        return;
+    }
+
+    const double cell_area = graph_res.at(0) * graph_res.at(1);
+    double area_ratio1 = (cell_area - swept_area) / cell_area; // untouched share
+    double area_ratio2 = swept_area / cell_area;               // swept share
+    if (area_ratio1 < 0) { area_ratio1 = 0; area_ratio2 = 1; }
+
+    Node* node = this->get_loc();
+    for (int funcid = 0; funcid < nbfuncid; ++funcid)
+    {
+        const double decrease = 1 - exp(benthosLoss.at(funcid));
+        const double keep = area_ratio1 + area_ratio2 * (1 - decrease);
+
+        if (is_benthos_in_numbers)
+            node->set_benthos_tot_number(funcid, node->get_benthos_tot_number(funcid) * keep);
+        else
+            node->set_benthos_tot_biomass(funcid, node->get_benthos_tot_biomass(funcid) * keep);
+
+        outc(cout << "func " << funcid << " loss_after_1_passage " << benthosLoss.at(funcid)
+            << " -> decrease_factor this fishing event " << decrease << "\n");
+    }
+}
+
+
 
 void Vessel::handle_explicit_population(
     size_t popIdx,
@@ -3791,7 +3840,6 @@ void Vessel::handle_explicit_population(
     const MetierStaticData& m,
     const HabitatStaticData& h,
     const SweptAreaInfo& sweep,
-    const std::vector<double>& benthosLoss,
     const std::vector<double>& graph_res,
     const DynAllocOptions& dyn_alloc_sce,
     const std::vector<Node*>& nodes,
@@ -4315,9 +4363,11 @@ bool Vessel::maybe_close_ground(int groundIdx,
         // ------------------------------------------------------------------
         // 3️  Prepare benthos loss / resuspension vectors (if needed)
         // ------------------------------------------------------------------
+        int nbfuncid = 4; // HARDCODED FOR NOW
         std::vector<double> loss_per_func = prepare_benthos_losses(
             direct_killing_on_benthos,
             resuspension_effect_on_benthos,
+            nbfuncid,
             vdat,
             mdat,
             hdat);
@@ -4369,7 +4419,7 @@ bool Vessel::maybe_close_ground(int groundIdx,
             }
             else {
                 handle_explicit_population(popIdx, populations, vdat, mdat, hdat,
-                    sweep, loss_per_func, graph_res,
+                    sweep, graph_res,
                     dyn_alloc_sce, nodes, tstep, a_month, a_quarter,
                     is_tacs, is_discard_ban, is_individual_vessel_quotas,
                     is_grouped_tacs,
@@ -4445,7 +4495,9 @@ bool Vessel::maybe_close_ground(int groundIdx,
 
         } // end pop
 
-        
+        deplete_benthos_on_node(sweep.swept_area,   // use the actual field name in SweptAreaInfo
+            loss_per_func, graph_res, nbfuncid, is_benthos_in_numbers);
+
         // ------------------------------------------------------------------
         // 5️  Final bookkeeping (cumulative stats, closures, logging)
         // ------------------------------------------------------------------

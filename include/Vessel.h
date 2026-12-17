@@ -283,9 +283,16 @@ private:
         std::vector<double> prepare_benthos_losses(
             bool directKill,
             bool resuspension,
+            int nbfuncid,
             const VesselStaticData&,
             const MetierStaticData&,
             const HabitatStaticData&) const;
+
+        void deplete_benthos_on_node(double swept_area,
+            const std::vector<double>& benthosLoss,
+            const std::vector<double>& graph_res,
+            int nbfuncid,
+            bool is_benthos_in_numbers);
 
         // 4?  Population?specific processing
         void handle_explicit_population(
@@ -295,7 +302,6 @@ private:
             const MetierStaticData&,
             const HabitatStaticData&,
             const SweptAreaInfo&,
-            const std::vector<double>& benthosLoss,
             const std::vector<double>& graph_res,
             const DynAllocOptions&,
             const std::vector<Node*>& nodes,
